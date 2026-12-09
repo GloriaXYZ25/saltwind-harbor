@@ -164,6 +164,7 @@ a{color:var(--sea2)}
 #lobby.hidden{display:none}
 #lobbyBox h1{margin:0 0 14px;font-size:44px;color:var(--sea);line-height:1}
 #lobbyBox h3{margin:14px 0 8px;color:var(--sea)}
+.seat .badge{flex:none;white-space:nowrap;align-self:center;padding:6px 12px;border-radius:999px}
 .lbl{display:block;margin:12px 0 2px;font-size:13px;color:var(--muted)}
 .lbsec{margin:16px 0;padding-top:6px;border-top:1px solid var(--parch3)}
 .lbmsg{background:#b4492f22;border:1px solid #b4492f66;color:#7a2a15;padding:8px 12px;border-radius:10px;margin:8px 0;font-size:14px}
@@ -1755,7 +1756,7 @@ Object.assign(I18N.en, {
   o_reset: 'Forgot password', o_resetSent: 'Password-reset email sent.', o_authErr: 'Could not sign in: {m}',
   o_noRecords: 'No online games saved yet.', o_win: 'Won', o_place: 'Place {n}', o_review: 'Review', o_loading: 'Loading…',
   o_waitFor: 'Waiting for {n}…', o_replaceBot: 'Replace with computer', o_you2: 'You', o_leaveGame: 'Leave', o_playersN: '{n} players',
-  o_shuffle: 'Random seating', o_tip: 'Tip: send the link, friends join as guests — no account needed.',
+  o_nameHint: 'Tap a name to edit it', o_shuffle: 'Random seating', o_tip: 'Tip: send the link, friends join as guests — no account needed.',
 });
 Object.assign(I18N.zh, {
   o_online: '联机对战', o_back: '返回', o_yourName: '你的名字', o_create: '创建房间', o_join: '加入', o_code: '房间码',
@@ -1770,7 +1771,7 @@ Object.assign(I18N.zh, {
   o_reset: '忘记密码', o_resetSent: '重置密码邮件已发送。', o_authErr: '登录失败：{m}',
   o_noRecords: '还没有保存的联机对局。', o_win: '获胜', o_place: '第 {n} 名', o_review: '复盘', o_loading: '加载中…',
   o_waitFor: '等待 {n} 操作…', o_replaceBot: '换成电脑代打', o_you2: '你', o_leaveGame: '离开', o_playersN: '{n} 人局',
-  o_shuffle: '随机座位', o_tip: '提示：把链接发给朋友，他们用游客身份就能加入，不用注册。',
+  o_nameHint: '点名字可以修改', o_shuffle: '随机座位', o_tip: '提示：把链接发给朋友，他们用游客身份就能加入，不用注册。',
 });
 
 let BE = null, ME = null, ONL = null;
@@ -1807,6 +1808,7 @@ function hideLobby() { $('lobby').classList.add('hidden'); $('setup').classList.
 function lbSeatLabel(s, i) { return s.kind === 'open' ? t('o_open') : s.kind === 'human' ? s.name : `${t('computer', { l: t(s.kind) })}`; }
 function drawLobby() {
   const box = $('lobbyBox'); if (!box) return;
+  const ae = document.activeElement; if (ae && ae.dataset && ae.dataset.nm !== undefined) { LB.dirty = true; return; }
   const langSw = `<div class="setup-top"><span class="lang dark" data-langsw></span></div>`;
   let h = `${langSw}<h1>${esc(t('o_online'))}</h1>`;
   if (LB.msg) h += `<div class="lbmsg">${esc(LB.msg)}</div>`;
@@ -1836,8 +1838,16 @@ function drawLobby() {
     const r = ONL.room, link = location.origin + location.pathname + '?room=' + r.code, openN = r.seats.filter(s => s.kind === 'open').length;
     h += `<div class="bigcode">${esc(r.code)}</div><p class="tag" style="margin:4px 0 10px">${esc(t('o_share'))}</p>
       <div class="seat"><input readonly value="${esc(link)}" onclick="this.select()" style="border-left-width:1.5px;font-size:13px"><button class="btn sm" data-lb="copy" style="flex:none">${esc(t('o_copy'))}</button></div>
-      <div style="margin:14px 0">` + r.seats.map((s, i) => `<div class="seat"><input disabled value="${esc(i === 0 ? s.name + ' · ' + t('o_host') : lbSeatLabel(s, i))}${s.uid === ME.uid && i ? ' · ' + esc(t('o_you2')) : ''}" style="border-left-color:${COLORS[i]}">
-        ${ONL.isHost && i > 0 && s.kind !== 'human' ? `<select data-lbs="${i}">${['open', ...BOTK].map(k => `<option value="${k}" ${s.kind === k ? 'selected' : ''}>${esc(k === 'open' ? t('o_open') : t('computer', { l: t(k) }))}</option>`).join('')}</select>` : ''}</div>`).join('') + `</div>
+      <div style="margin:14px 0">` + r.seats.map((s, i) => {
+        const me = s.uid === ME.uid, bot = BOTK.includes(s.kind), def = t('botName', { l: t(s.kind), n: i + 1 });
+        const sel = ONL.isHost && i > 0 && s.kind !== 'human' ? `<select data-lbs="${i}">${['open', ...BOTK].map(k => `<option value="${k}" ${s.kind === k ? 'selected' : ''}>${esc(k === 'open' ? t('o_open') : t('computer', { l: t(k) }))}</option>`).join('')}</select>` : '';
+        let inp;
+        if (me) inp = `<input data-nm="me" maxlength="16" value="${esc(s.name)}" style="border-left-color:${COLORS[i]}">`;
+        else if (bot && ONL.isHost) inp = `<input data-nm="${i}" maxlength="16" value="${esc(s.name || '')}" placeholder="${esc(def)}" style="border-left-color:${COLORS[i]}">`;
+        else inp = `<input disabled value="${esc(s.kind === 'open' ? t('o_open') : bot ? (s.name || def) : s.name)}" style="border-left-color:${COLORS[i]}">`;
+        const tag = i === 0 ? `<span class="badge">${esc(t('o_host'))}</span>` : me ? `<span class="badge">${esc(t('o_you2'))}</span>` : '';
+        return `<div class="seat">${inp}${tag}${sel}</div>`;
+      }).join('') + `</div>
       <div class="row">${ONL.isHost ? `<button class="btn gold" data-lb="start" ${openN ? 'disabled title="' + esc(t('o_needFull')) + '"' : ''}>${esc(t('o_startGame'))}</button>` : `<span class="muted">${esc(t('o_hostWait'))}</span>`}
       <button class="btn ghost" data-lb="leave">${esc(t('o_leave'))}</button></div>${ONL.isHost && openN ? `<p class="small muted">${esc(t('o_needFull'))}</p>` : ''}`;
   } else if (LB.view === 'records') {
@@ -1919,6 +1929,7 @@ async function hostStart() {
     if (room.status !== 'lobby' || room.seats.some(s => s.kind === 'open')) return null;
     if (room.shuffle) { const a = room.seats.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]); room.seats = a; }
     room.seats.forEach((x, i) => { if (BOTK.includes(x.kind) && !x.name) x.name = t('botName', { l: t(x.kind), n: i + 1 }); });
+    const seen = {}; room.seats.forEach(x => { let nm = x.name, k = 1; while (seen[nm.toLowerCase()]) nm = x.name + ' ' + (++k); seen[nm.toLowerCase()] = 1; x.name = nm; });
     room.seed = seed; room.status = 'playing'; room.startedAt = Date.now(); return room;
   });
 }
@@ -2004,8 +2015,21 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.lbk !== undefined) { LB.seats[+el.dataset.lbk].kind = el.value; }
   if (el.id === 'lbShuffle') LB.shuffle = el.checked; if (el.id === 'lbFast') LB.fast = el.checked;
-  if (el.dataset.lbs !== undefined && ONL) { const i = +el.dataset.lbs, k = el.value; BE.txRoom(ONL.code, room => { if (room.status !== 'lobby' || room.seats[i].kind === 'human') return null; room.seats[i] = { kind: k, uid: null, name: '' }; return room; }); }
+  if (el.dataset.lbs !== undefined && ONL) { const i = +el.dataset.lbs, k = el.value; BE.txRoom(ONL.code, room => { if (room.status !== 'lobby' || room.seats[i].kind === 'human') return null; room.seats[i] = { kind: k, uid: null, name: k === 'open' ? '' : (room.seats[i].name || '') }; return room; }); }
 });
+document.addEventListener('change', e => {
+  const el = e.target; if (el.dataset.nm === undefined || !ONL) return;
+  const v = el.value.trim().slice(0, 16), key = el.dataset.nm, uid = ME.uid;
+  if (key === 'me') { if (!v) return; LB.name = v; try { localStorage.setItem('saltwind-name', v); } catch (er) {} }
+  BE.txRoom(ONL.code, room => {
+    if (room.status !== 'lobby') return null;
+    const i = key === 'me' ? room.seats.findIndex(x => x.uid === uid) : +key;
+    if (i < 0 || (key !== 'me' && (room.host !== uid || !BOTK.includes(room.seats[i].kind)))) return null;
+    room.seats[i].name = v; return room;
+  }).catch(console.error);
+});
+document.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.nm !== undefined && LB.dirty) { LB.dirty = false; setTimeout(drawLobby, 50); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.nm !== undefined) e.target.blur(); });
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-lb]'); if (!b) return;
   const a = b.dataset.lb;
